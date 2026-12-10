@@ -57,7 +57,9 @@ class VersionsAPI(BaseServerAPI):
                 set to False.
             latest (Optional[bool]): Return only latest version of standard
                 versions. This can be combined only with 'standard' attribute
-                set to True.
+                set to True. When 'active' is set, the latest version
+                with that active state is returned, e.g. the latest active
+                version when the newest version is inactive.
             statuses (Optional[Iterable[str]]): Representation statuses used
                 for filtering.
             tags (Optional[Iterable[str]]): Representation tags used
@@ -150,9 +152,24 @@ class VersionsAPI(BaseServerAPI):
                 for attr, filter_value in graphql_filters.items():
                     standard_query.set_variable_value(attr, filter_value)
 
-                if latest:
-                    standard_query.set_variable_value("latestOnly", True)
-                queries.append(standard_query)
+                if latest and active is not None:
+                    # Server resolves 'latestOnly' before 'active' is
+                    #   applied, so a product with an inactive newest version
+                    #   would return nothing. Query ids of the latest versions
+                    #   with matching active state and use them instead.
+                    latest_version_ids = self._get_latest_version_ids(
+                        graphql_filters, active
+                    )
+                    if latest_version_ids:
+                        standard_query.set_variable_value(
+                            "versionIds", list(latest_version_ids)
+                        )
+                        queries.append(standard_query)
+
+                else:
+                    if latest:
+                        standard_query.set_variable_value("latestOnly", True)
+                    queries.append(standard_query)
 
         for query in queries:
             for parsed_data in query.continuous_query(self):
@@ -166,6 +183,39 @@ class VersionsAPI(BaseServerAPI):
                     self._convert_entity_data(version)
 
                     yield version
+
+    def _get_latest_version_ids(
+        self, graphql_filters: dict[str, Any], active: bool
+    ) -> set[str]:
+        """Ids of latest standard versions with matching active state.
+
+        Server's 'latestOnly' filter always picks the highest version of
+        a product, without looking at its active state.
+
+        Args:
+            graphql_filters (dict[str, Any]): Filters of versions query.
+            active (bool): Active state of the versions.
+
+        Returns:
+            set[str]: Latest version id of each product.
+
+        """
+        query = versions_graphql_query(
+            {"id", "productId", "version", "active"}
+        )
+        for attr, filter_value in graphql_filters.items():
+            query.set_variable_value(attr, filter_value)
+
+        latest_by_product_id = {}
+        for parsed_data in query.continuous_query(self):
+            for version in parsed_data["project"]["versions"]:
+                if version["version"] < 0 or version["active"] is not active:
+                    continue
+                product_id = version["productId"]
+                latest = latest_by_product_id.get(product_id)
+                if latest is None or version["version"] > latest["version"]:
+                    latest_by_product_id[product_id] = version
+        return {version["id"] for version in latest_by_product_id.values()}
 
     def get_version_by_id(
         self,
