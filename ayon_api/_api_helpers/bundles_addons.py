@@ -40,7 +40,8 @@ class BundlesAddonsAPI(BaseServerAPI):
                         "dependencyPackages": {
                             "windows": "a_windows_package123.zip",
                             "linux": "a_linux_package123.zip",
-                            "darwin": "a_mac_package123.zip"
+                            "darwin": "a_mac_package123.zip",
+                            "linux-rocky9-x86_64": "a_rocky9_package123.zip"
                         },
                         "isProduction": False,
                         "isStaging": False
@@ -96,8 +97,11 @@ class BundlesAddonsAPI(BaseServerAPI):
             addon_versions (dict[str, str]): Addon versions.
             installer_version (Union[str, None]): Installer version.
             dependency_packages (Optional[dict[str, str]]): Dependency
-                package names. Keys are platform names and values are name of
-                packages.
+                package names. Keys are platform tags and values are name of
+                packages. Platform tag is platform name optionally followed
+                by linux distribution and CPU architecture, e.g. 'windows',
+                'darwin-arm64' or 'linux-rocky9-x86_64'. Plain platform
+                names are generic fallbacks.
             is_production (Optional[bool]): Bundle will be marked as
                 production.
             is_staging (Optional[bool]): Bundle will be marked as staging.
@@ -142,9 +146,9 @@ class BundlesAddonsAPI(BaseServerAPI):
     ) -> None:
         """Update bundle on server.
 
-        Dependency packages can be update only for single platform. Others
-        will be left untouched. Use 'None' value to unset dependency package
-        from bundle.
+        Dependency packages can be updated only for specific platform tags.
+        Others will be left untouched. Use 'None' value to unset dependency
+        package from bundle.
 
         Args:
             bundle_name (str): Name of bundle.
@@ -152,8 +156,10 @@ class BundlesAddonsAPI(BaseServerAPI):
                 possible only for dev bundles.
             installer_version (Optional[str]): Installer version, possible
                 only for dev bundles.
-            dependency_packages (Optional[dict[str, str]]): Dependency pacakge
-                names that should be used with the bundle.
+            dependency_packages (Optional[dict[str, str]]): Dependency package
+                names that should be used with the bundle. Keys are platform
+                tags, e.g. 'windows', 'darwin-arm64' or
+                'linux-rocky9-x86_64'.
             is_production (Optional[bool]): Bundle will be marked as
                 production.
             is_staging (Optional[bool]): Bundle will be marked as staging.
@@ -207,8 +213,11 @@ class BundlesAddonsAPI(BaseServerAPI):
             addon_versions (dict[str, str]): Addon versions.
             installer_version (Union[str, None]): Installer version.
             dependency_packages (Optional[dict[str, str]]): Dependency
-                package names. Keys are platform names and values are name of
-                packages.
+                package names. Keys are platform tags and values are name of
+                packages. Platform tag is platform name optionally followed
+                by linux distribution and CPU architecture, e.g. 'windows',
+                'darwin-arm64' or 'linux-rocky9-x86_64'. Plain platform
+                names are generic fallbacks.
             is_production (Optional[bool]): Bundle will be marked as
                 production.
             is_staging (Optional[bool]): Bundle will be marked as staging.

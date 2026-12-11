@@ -213,6 +213,9 @@ class AddonsInfoDict(TypedDict):
 class InstallerInfoDict(TypedDict):
     filename: str
     platform: str
+    arch: NotRequired[str | None]
+    distro: NotRequired[str | None]
+    platformTag: NotRequired[str]
     size: int
     checksum: str
     checksumAlgorithm: str
@@ -230,6 +233,9 @@ class InstallersInfoDict(TypedDict):
 class DependencyPackageDict(TypedDict):
     filename: str
     platform: str
+    arch: NotRequired[str | None]
+    distro: NotRequired[str | None]
+    platformTag: NotRequired[str]
     size: int
     checksum: str
     checksumAlgorithm: str
@@ -253,7 +259,8 @@ class BundleInfoDict(TypedDict):
     createdAt: str
     addons: dict[str, str]
     installerVersion: str
-    dependencyPackages: dict[str, str]
+    # Keys are platform tags e.g. 'windows', 'linux-rocky9-x86_64'
+    dependencyPackages: dict[str, str | None]
     addonDevelopment: dict[str, DevBundleAddonInfoDict]
     isProduction: bool
     isStaging: bool

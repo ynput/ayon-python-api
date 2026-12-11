@@ -52,6 +52,18 @@ NOT_SET = object()
 SLUGIFY_WHITELIST = string.ascii_letters + string.digits
 SLUGIFY_SEP_WHITELIST = " ,./\\;:!|*^#@~+-_="
 
+_PLATFORM_NAMES = ("windows", "linux", "darwin")
+_ARCH_NAMES = ("x86_64", "arm64")
+_ARCH_ALIASES = {
+    "x86_64": "x86_64",
+    "amd64": "x86_64",
+    "x64": "x86_64",
+    "arm64": "arm64",
+    "aarch64": "arm64",
+}
+_DISTRO_REGEX = re.compile(r"^[a-z0-9]+$")
+_OS_RELEASE_PATHS = ("/etc/os-release", "/usr/lib/os-release")
+
 PatternType = type(re.compile(""))
 
 RepresentationParents = collections.namedtuple(
@@ -1411,6 +1423,255 @@ def create_dependency_package_basename(
     now_date = datetime.datetime.now()
     time_stamp = now_date.strftime("%y%m%d%H%M")
     return f"ayon_{time_stamp}_{platform_name}"
+
+
+def normalize_arch(machine: str | None = None) -> str:
+    """Normalize CPU architecture name.
+
+    Known values are converted to 'x86_64' or 'arm64'. Unknown values
+        are returned lowercased, but they are not valid architecture values
+        for installers or dependency packages.
+
+    Args:
+        machine (str | None): Machine name e.g. output of
+            'platform.machine()'. Current machine is used if not passed.
+
+    Returns:
+        str: Normalized architecture name.
+
+    """
+    if machine is None:
+        machine = platform.machine()
+    machine = machine.strip().lower()
+    arch = _ARCH_ALIASES.get(machine)
+    if arch is not None:
+        return arch
+    if machine.startswith("armv8"):
+        return "arm64"
+    return machine
+
+
+def sanitize_distro_name(name: str) -> str:
+    """Sanitize linux distribution name.
+
+    Value is lowercased and all characters that are not in '[a-z0-9]'
+        are removed.
+
+    Args:
+        name (str): Distribution name e.g. 'Rocky9' or 'ubuntu-22'.
+
+    Returns:
+        str: Sanitized distribution name. Can be empty string.
+
+    """
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def _parse_os_release(content: str) -> str | None:
+    """Get distribution name from content of 'os-release' file.
+
+    Distribution name is built from 'ID' and major version of 'VERSION_ID'
+        e.g. 'rocky9', 'ubuntu22'. Only 'ID' is used if 'VERSION_ID'
+        is not available (rolling distributions).
+
+    Args:
+        content (str): Content of 'os-release' file.
+
+    Returns:
+        str | None: Distribution name or 'None' if could not be resolved.
+
+    """
+    values = {}
+    for line in content.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        value = value.strip()
+        if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        values[key.strip()] = value
+
+    distro_id = sanitize_distro_name(values.get("ID", ""))
+    if not distro_id:
+        return None
+    version_id = values.get("VERSION_ID", "")
+    major_version = sanitize_distro_name(version_id.split(".")[0])
+    distro = f"{distro_id}{major_version}"
+    if distro in _ARCH_NAMES:
+        return None
+    return distro
+
+
+def get_current_distro() -> str | None:
+    """Get linux distribution name of current machine.
+
+    Distribution name is built from 'ID' and major version of 'VERSION_ID'
+        in 'os-release' file e.g. 'rocky9', 'ubuntu22'.
+
+    Returns:
+        str | None: Distribution name or 'None' if not on linux or
+            could not be resolved.
+
+    """
+    if platform.system().lower() != "linux":
+        return None
+
+    for path in _OS_RELEASE_PATHS:
+        try:
+            with open(path, "r", encoding="utf-8") as stream:
+                content = stream.read()
+        except OSError:
+            continue
+        return _parse_os_release(content)
+    return None
+
+
+def _prepare_platform_variant(
+    platform_name: str | None,
+    distro: str | None,
+    arch: str | None,
+) -> tuple[str, str | None, str | None]:
+    if platform_name is None:
+        platform_name = platform.system().lower()
+    platform_name = platform_name.lower()
+    if platform_name not in _PLATFORM_NAMES:
+        raise ValueError(f"Unknown platform name '{platform_name}'.")
+
+    # Distribution is relevant only for linux
+    if platform_name != "linux":
+        distro = None
+
+    if distro is not None:
+        distro = sanitize_distro_name(distro) or None
+        if distro in _ARCH_NAMES:
+            raise ValueError(f"Invalid distribution name '{distro}'.")
+
+    if arch is not None:
+        arch = normalize_arch(arch) or None
+        if arch is not None and arch not in _ARCH_NAMES:
+            raise ValueError(f"Unknown architecture '{arch}'.")
+    return platform_name, distro, arch
+
+
+def get_platform_tag(
+    platform_name: str | None = None,
+    distro: str | None = None,
+    arch: str | None = None,
+) -> str:
+    """Create platform tag.
+
+    Platform tag has format '{platform}[-{distro}][-{arch}]' e.g.
+        'windows', 'darwin-arm64', 'linux-rocky9-x86_64'. Platform tags are
+        used as keys of dependency packages in bundles.
+
+    Distribution is used only for linux, it is ignored for other platforms.
+
+    Args:
+        platform_name (str | None): Platform name ('windows', 'linux'
+            or 'darwin'). Current platform is used if not passed.
+        distro (str | None): Linux distribution e.g. 'rocky9'. Use
+            'get_current_distro' to get distribution of current machine.
+        arch (str | None): CPU architecture e.g. 'x86_64' or 'arm64'. Use
+            'normalize_arch' to get architecture of current machine.
+
+    Returns:
+        str: Platform tag.
+
+    Raises:
+        ValueError: When platform name, distro or architecture is not valid.
+
+    """
+    platform_name, distro, arch = _prepare_platform_variant(
+        platform_name, distro, arch
+    )
+    return "-".join(
+        part
+        for part in (platform_name, distro, arch)
+        if part
+    )
+
+
+def parse_platform_tag(tag: str) -> tuple[str, str | None, str | None]:
+    """Parse platform tag to platform name, distribution and architecture.
+
+    Args:
+        tag (str): Platform tag e.g. 'linux-rocky9-x86_64'.
+
+    Returns:
+        tuple[str, str | None, str | None]: Platform name, distribution
+            and architecture.
+
+    Raises:
+        ValueError: When tag is not a valid platform tag.
+
+    """
+    parts = tag.split("-")
+    platform_name = parts.pop(0)
+    if platform_name not in _PLATFORM_NAMES:
+        raise ValueError(f"Invalid platform tag '{tag}'.")
+
+    arch = None
+    if parts and parts[-1] in _ARCH_NAMES:
+        arch = parts.pop(-1)
+
+    distro = None
+    if parts:
+        distro = parts.pop(0)
+
+    if parts or (
+        distro is not None
+        and (
+            platform_name != "linux"
+            or distro in _ARCH_NAMES
+            or not _DISTRO_REGEX.match(distro)
+        )
+    ):
+        raise ValueError(f"Invalid platform tag '{tag}'.")
+    return platform_name, distro, arch
+
+
+def get_platform_tag_fallbacks(
+    platform_name: str | None = None,
+    distro: str | None = None,
+    arch: str | None = None,
+) -> list[str]:
+    """Get platform tags to look for, ordered from most specific.
+
+    Order is '{platform}-{distro}-{arch}', '{platform}-{distro}',
+        '{platform}-{arch}' and '{platform}'. Tags that would need missing
+        distro or arch are skipped. Can be used to find dependency package
+        for a machine in bundle, first tag with a value wins.
+
+    Different distribution or architecture is never used as fallback.
+
+    Args:
+        platform_name (str | None): Platform name ('windows', 'linux'
+            or 'darwin'). Current platform is used if not passed.
+        distro (str | None): Linux distribution e.g. 'rocky9'.
+        arch (str | None): CPU architecture e.g. 'x86_64' or 'arm64'.
+
+    Returns:
+        list[str]: Platform tags ordered from most specific to generic.
+
+    Raises:
+        ValueError: When platform name, distro or architecture is not valid.
+
+    """
+    platform_name, distro, arch = _prepare_platform_variant(
+        platform_name, distro, arch
+    )
+    output = []
+    for parts in (
+        (platform_name, distro, arch),
+        (platform_name, distro),
+        (platform_name, arch),
+        (platform_name,),
+    ):
+        tag = "-".join(part for part in parts if part)
+        if tag not in output:
+            output.append(tag)
+    return output
 
 
 
