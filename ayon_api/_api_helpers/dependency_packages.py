@@ -28,6 +28,9 @@ class DependencyPackagesAPI(BaseServerAPI):
                     {
                         "filename": str,
                         "platform": str,
+                        "arch": Optional[str],
+                        "distro": Optional[str],
+                        "platformTag": str,
                         "checksum": str,
                         "checksumAlgorithm": str,
                         "size": int,
@@ -60,6 +63,8 @@ class DependencyPackagesAPI(BaseServerAPI):
         python_version: str | None = None,
         sources: Optional[list[dict[str, Any]]] = None,
         platform_name: Optional[str] = None,
+        arch: Optional[str] = None,
+        distro: Optional[str] = None,
     ) -> None:
         """Create dependency package on server.
 
@@ -90,6 +95,12 @@ class DependencyPackagesAPI(BaseServerAPI):
             platform_name (Optional[str]): Name of platform for which is
                 dependency package targeted. Default value is
                 current platform.
+            arch (Optional[str]): CPU architecture for which is dependency
+                package targeted ('x86_64' or 'arm64'). Use 'None' for
+                generic package.
+            distro (Optional[str]): Linux distribution for which is
+                dependency package targeted e.g. 'rocky9' or 'ubuntu22'.
+                Only for linux packages, use 'None' for generic package.
 
         """
         post_body = {
@@ -107,6 +118,13 @@ class DependencyPackagesAPI(BaseServerAPI):
 
         if sources:
             post_body["sources"] = sources
+
+        # Send only when set, so older servers do not fail on unknown keys
+        if arch is not None:
+            post_body["arch"] = arch
+
+        if distro is not None:
+            post_body["distro"] = distro
 
         route = self._get_dependency_package_route()
         response = self.post(route, **post_body)

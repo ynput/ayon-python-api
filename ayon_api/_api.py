@@ -1815,6 +1815,8 @@ def get_background_operations_status(
 def get_installers(
     version: Optional[str] = None,
     platform_name: Optional[str] = None,
+    arch: Optional[str] = None,
+    distro: Optional[str] = None,
 ) -> InstallersInfoDict:
     """Information about desktop application installers on server.
 
@@ -1824,6 +1826,12 @@ def get_installers(
     Args:
         version (Optional[str]): Filter installers by version.
         platform_name (Optional[str]): Filter installers by platform name.
+        arch (Optional[str]): Filter installers by CPU architecture
+            e.g. 'x86_64' or 'arm64'. Ignored by servers that do not
+            support platform variants.
+        distro (Optional[str]): Filter installers by linux distribution
+            e.g. 'rocky9' or 'ubuntu22'. Ignored by servers that do not
+            support platform variants.
 
     Returns:
         InstallersInfoDict: Information about installers known for server.
@@ -1833,6 +1841,8 @@ def get_installers(
     return con.get_installers(
         version=version,
         platform_name=platform_name,
+        arch=arch,
+        distro=distro,
     )
 
 
@@ -1847,6 +1857,8 @@ def create_installer(
     checksum_algorithm: str,
     file_size: int,
     sources: Optional[list[dict[str, Any]]] = None,
+    arch: Optional[str] = None,
+    distro: Optional[str] = None,
 ) -> None:
     """Create new installer information on server.
 
@@ -1871,6 +1883,11 @@ def create_installer(
         file_size (int): File size.
         sources (Optional[list[dict[str, Any]]]): List of sources that
             can be used to download file.
+        arch (Optional[str]): CPU architecture of the installer
+            ('x86_64' or 'arm64'). Use 'None' for generic installer.
+        distro (Optional[str]): Linux distribution of the installer
+            e.g. 'rocky9' or 'ubuntu22'. Only for linux installers, use
+            'None' for generic installer.
 
     """
     con = get_server_api_connection()
@@ -1885,6 +1902,8 @@ def create_installer(
         checksum_algorithm=checksum_algorithm,
         file_size=file_size,
         sources=sources,
+        arch=arch,
+        distro=distro,
     )
 
 
@@ -1988,6 +2007,9 @@ def get_dependency_packages() -> DependencyPackagesDict:
                 {
                     "filename": str,
                     "platform": str,
+                    "arch": Optional[str],
+                    "distro": Optional[str],
+                    "platformTag": str,
                     "checksum": str,
                     "checksumAlgorithm": str,
                     "size": int,
@@ -2018,6 +2040,8 @@ def create_dependency_package(
     python_version: str | None = None,
     sources: Optional[list[dict[str, Any]]] = None,
     platform_name: Optional[str] = None,
+    arch: Optional[str] = None,
+    distro: Optional[str] = None,
 ) -> None:
     """Create dependency package on server.
 
@@ -2048,6 +2072,12 @@ def create_dependency_package(
         platform_name (Optional[str]): Name of platform for which is
             dependency package targeted. Default value is
             current platform.
+        arch (Optional[str]): CPU architecture for which is dependency
+            package targeted ('x86_64' or 'arm64'). Use 'None' for
+            generic package.
+        distro (Optional[str]): Linux distribution for which is
+            dependency package targeted e.g. 'rocky9' or 'ubuntu22'.
+            Only for linux packages, use 'None' for generic package.
 
     """
     con = get_server_api_connection()
@@ -2062,6 +2092,8 @@ def create_dependency_package(
         python_version=python_version,
         sources=sources,
         platform_name=platform_name,
+        arch=arch,
+        distro=distro,
     )
 
 
@@ -2847,7 +2879,8 @@ def get_bundles() -> BundlesInfoDict:
                     "dependencyPackages": {
                         "windows": "a_windows_package123.zip",
                         "linux": "a_linux_package123.zip",
-                        "darwin": "a_mac_package123.zip"
+                        "darwin": "a_mac_package123.zip",
+                        "linux-rocky9-x86_64": "a_rocky9_package123.zip"
                     },
                     "isProduction": False,
                     "isStaging": False
@@ -2902,8 +2935,11 @@ def create_bundle(
         addon_versions (dict[str, str]): Addon versions.
         installer_version (Union[str, None]): Installer version.
         dependency_packages (Optional[dict[str, str]]): Dependency
-            package names. Keys are platform names and values are name of
-            packages.
+            package names. Keys are platform tags and values are name of
+            packages. Platform tag is platform name optionally followed
+            by linux distribution and CPU architecture, e.g. 'windows',
+            'darwin-arm64' or 'linux-rocky9-x86_64'. Plain platform
+            names are generic fallbacks.
         is_production (Optional[bool]): Bundle will be marked as
             production.
         is_staging (Optional[bool]): Bundle will be marked as staging.
@@ -2941,9 +2977,9 @@ def update_bundle(
 ) -> None:
     """Update bundle on server.
 
-    Dependency packages can be update only for single platform. Others
-    will be left untouched. Use 'None' value to unset dependency package
-    from bundle.
+    Dependency packages can be updated only for specific platform tags.
+    Others will be left untouched. Use 'None' value to unset dependency
+    package from bundle.
 
     Args:
         bundle_name (str): Name of bundle.
@@ -2951,8 +2987,10 @@ def update_bundle(
             possible only for dev bundles.
         installer_version (Optional[str]): Installer version, possible
             only for dev bundles.
-        dependency_packages (Optional[dict[str, str]]): Dependency pacakge
-            names that should be used with the bundle.
+        dependency_packages (Optional[dict[str, str]]): Dependency package
+            names that should be used with the bundle. Keys are platform
+            tags, e.g. 'windows', 'darwin-arm64' or
+            'linux-rocky9-x86_64'.
         is_production (Optional[bool]): Bundle will be marked as
             production.
         is_staging (Optional[bool]): Bundle will be marked as staging.
@@ -2997,8 +3035,11 @@ def check_bundle_compatibility(
         addon_versions (dict[str, str]): Addon versions.
         installer_version (Union[str, None]): Installer version.
         dependency_packages (Optional[dict[str, str]]): Dependency
-            package names. Keys are platform names and values are name of
-            packages.
+            package names. Keys are platform tags and values are name of
+            packages. Platform tag is platform name optionally followed
+            by linux distribution and CPU architecture, e.g. 'windows',
+            'darwin-arm64' or 'linux-rocky9-x86_64'. Plain platform
+            names are generic fallbacks.
         is_production (Optional[bool]): Bundle will be marked as
             production.
         is_staging (Optional[bool]): Bundle will be marked as staging.
