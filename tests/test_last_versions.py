@@ -1,7 +1,8 @@
 """Tests of latest version queries with inactive versions.
 
-Server resolves 'latestOnly' before the active state is checked, the latest
-version must still be the latest version with the requested active state.
+Latest version must be the latest version with the requested active state,
+also when the newest version is inactive. Servers 1.18.0 and newer resolve it,
+older servers use a client side fallback. Both are tested.
 
 To run use: pytest --envfile {environment path}.
 Make sure you have set AYON_SERVER_URL and AYON_API_KEY in your environment.
@@ -18,6 +19,7 @@ from ayon_api import (
     get_last_version_by_product_name,
     get_last_versions,
     get_versions,
+    get_server_api_connection,
 )
 
 from .conftest import project_entity_fixture  # noqa: F401
@@ -43,6 +45,18 @@ def _expected_version(actives, active):
     if versions:
         return max(versions)
     return None
+
+
+@pytest.fixture(autouse=True, params=["server", "fallback"])
+def latest_resolution(request, monkeypatch):
+    """Run each test with server and client side resolution of latest."""
+    con = get_server_api_connection()
+    if request.param == "fallback":
+        monkeypatch.setattr(
+            con, "get_server_version_tuple", lambda: (1, 17, 0, "", "")
+        )
+    elif con.get_server_version_tuple() < (1, 18, 0):
+        pytest.skip("Server resolves latest active version since 1.18.0")
 
 
 @pytest.fixture

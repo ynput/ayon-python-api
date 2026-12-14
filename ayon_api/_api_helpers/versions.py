@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import warnings
 import typing
 from typing import Optional, Iterable, Generator, Any
@@ -152,8 +153,12 @@ class VersionsAPI(BaseServerAPI):
                 for attr, filter_value in graphql_filters.items():
                     standard_query.set_variable_value(attr, filter_value)
 
-                if latest and active is not None:
-                    # Server resolves 'latestOnly' before 'active' is
+                if (
+                    latest
+                    and active is not None
+                    and self.get_server_version_tuple() < (1, 18, 0)
+                ):
+                    # Older servers resolve 'latestOnly' before 'active' is
                     #   applied, so a product with an inactive newest version
                     #   would return nothing. Query ids of the latest versions
                     #   with matching active state and use them instead.
@@ -169,6 +174,24 @@ class VersionsAPI(BaseServerAPI):
                 else:
                     if latest:
                         standard_query.set_variable_value("latestOnly", True)
+                        if active is not None:
+                            # Server picks the latest version of the active
+                            #   state requested by an 'active' condition
+                            latest_filter = {
+                                "conditions": [{
+                                    "key": "active",
+                                    "value": active,
+                                    "operator": "eq",
+                                }],
+                                "operator": "and",
+                            }
+                            if filters:
+                                latest_filter["conditions"].append(
+                                    json.loads(filters)
+                                )
+                            standard_query.set_variable_value(
+                                "filter", json.dumps(latest_filter)
+                            )
                     queries.append(standard_query)
 
         for query in queries:
@@ -189,8 +212,8 @@ class VersionsAPI(BaseServerAPI):
     ) -> set[str]:
         """Ids of latest standard versions with matching active state.
 
-        Server's 'latestOnly' filter always picks the highest version of
-        a product, without looking at its active state.
+        Servers older than 1.18.0 resolve 'latestOnly' as the highest
+        version of a product, without looking at its active state.
 
         Args:
             graphql_filters (dict[str, Any]): Filters of versions query.
