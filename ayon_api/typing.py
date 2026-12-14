@@ -214,7 +214,7 @@ class InstallerInfoDict(TypedDict):
     filename: str
     platform: str
     arch: NotRequired[str | None]
-    distro: NotRequired[str | None]
+    distroShort: NotRequired[str | None]
     platformTag: NotRequired[str]
     size: int
     checksum: str
@@ -234,7 +234,7 @@ class DependencyPackageDict(TypedDict):
     filename: str
     platform: str
     arch: NotRequired[str | None]
-    distro: NotRequired[str | None]
+    distroShort: NotRequired[str | None]
     platformTag: NotRequired[str]
     size: int
     checksum: str

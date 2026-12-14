@@ -19,7 +19,7 @@ class InstallersAPI(BaseServerAPI):
         version: Optional[str] = None,
         platform_name: Optional[str] = None,
         arch: Optional[str] = None,
-        distro: Optional[str] = None,
+        distro_short: Optional[str] = None,
     ) -> InstallersInfoDict:
         """Information about desktop application installers on server.
 
@@ -32,9 +32,9 @@ class InstallersAPI(BaseServerAPI):
             arch (Optional[str]): Filter installers by CPU architecture
                 e.g. 'x86_64' or 'arm64'. Ignored by servers that do not
                 support platform variants.
-            distro (Optional[str]): Filter installers by linux distribution
-                e.g. 'rocky9' or 'ubuntu22'. Ignored by servers that do not
-                support platform variants.
+            distro_short (Optional[str]): Filter installers by linux
+                distribution e.g. 'rocky9' or 'ubuntu22'. Ignored by servers
+                that do not support platform variants.
 
         Returns:
             InstallersInfoDict: Information about installers known for server.
@@ -44,7 +44,7 @@ class InstallersAPI(BaseServerAPI):
             "version": version or None,
             "platform": platform_name or None,
             "arch": arch or None,
-            "distro": distro or None,
+            "distroShort": distro_short or None,
         })
         response = self.get(f"desktop/installers{query}")
         response.raise_for_status()
@@ -63,7 +63,7 @@ class InstallersAPI(BaseServerAPI):
         file_size: int,
         sources: Optional[list[dict[str, Any]]] = None,
         arch: Optional[str] = None,
-        distro: Optional[str] = None,
+        distro_short: Optional[str] = None,
     ) -> None:
         """Create new installer information on server.
 
@@ -90,9 +90,9 @@ class InstallersAPI(BaseServerAPI):
                 can be used to download file.
             arch (Optional[str]): CPU architecture of the installer
                 ('x86_64' or 'arm64'). Use 'None' for generic installer.
-            distro (Optional[str]): Linux distribution of the installer
-                e.g. 'rocky9' or 'ubuntu22'. Only for linux installers, use
-                'None' for generic installer.
+            distro_short (Optional[str]): Linux distribution of the
+                installer e.g. 'rocky9' or 'ubuntu22'. Only for linux
+                installers, use 'None' for generic installer.
 
         """
         body = {
@@ -113,8 +113,8 @@ class InstallersAPI(BaseServerAPI):
         if arch is not None:
             body["arch"] = arch
 
-        if distro is not None:
-            body["distro"] = distro
+        if distro_short is not None:
+            body["distroShort"] = distro_short
 
         response = self.post("desktop/installers", **body)
         response.raise_for_status()

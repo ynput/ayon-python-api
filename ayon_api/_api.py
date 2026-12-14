@@ -1816,7 +1816,7 @@ def get_installers(
     version: Optional[str] = None,
     platform_name: Optional[str] = None,
     arch: Optional[str] = None,
-    distro: Optional[str] = None,
+    distro_short: Optional[str] = None,
 ) -> InstallersInfoDict:
     """Information about desktop application installers on server.
 
@@ -1829,9 +1829,9 @@ def get_installers(
         arch (Optional[str]): Filter installers by CPU architecture
             e.g. 'x86_64' or 'arm64'. Ignored by servers that do not
             support platform variants.
-        distro (Optional[str]): Filter installers by linux distribution
-            e.g. 'rocky9' or 'ubuntu22'. Ignored by servers that do not
-            support platform variants.
+        distro_short (Optional[str]): Filter installers by linux
+            distribution e.g. 'rocky9' or 'ubuntu22'. Ignored by servers
+            that do not support platform variants.
 
     Returns:
         InstallersInfoDict: Information about installers known for server.
@@ -1842,7 +1842,7 @@ def get_installers(
         version=version,
         platform_name=platform_name,
         arch=arch,
-        distro=distro,
+        distro_short=distro_short,
     )
 
 
@@ -1858,7 +1858,7 @@ def create_installer(
     file_size: int,
     sources: Optional[list[dict[str, Any]]] = None,
     arch: Optional[str] = None,
-    distro: Optional[str] = None,
+    distro_short: Optional[str] = None,
 ) -> None:
     """Create new installer information on server.
 
@@ -1885,9 +1885,9 @@ def create_installer(
             can be used to download file.
         arch (Optional[str]): CPU architecture of the installer
             ('x86_64' or 'arm64'). Use 'None' for generic installer.
-        distro (Optional[str]): Linux distribution of the installer
-            e.g. 'rocky9' or 'ubuntu22'. Only for linux installers, use
-            'None' for generic installer.
+        distro_short (Optional[str]): Linux distribution of the
+            installer e.g. 'rocky9' or 'ubuntu22'. Only for linux
+            installers, use 'None' for generic installer.
 
     """
     con = get_server_api_connection()
@@ -1903,7 +1903,7 @@ def create_installer(
         file_size=file_size,
         sources=sources,
         arch=arch,
-        distro=distro,
+        distro_short=distro_short,
     )
 
 
@@ -2008,7 +2008,7 @@ def get_dependency_packages() -> DependencyPackagesDict:
                     "filename": str,
                     "platform": str,
                     "arch": Optional[str],
-                    "distro": Optional[str],
+                    "distroShort": Optional[str],
                     "platformTag": str,
                     "checksum": str,
                     "checksumAlgorithm": str,
@@ -2041,7 +2041,7 @@ def create_dependency_package(
     sources: Optional[list[dict[str, Any]]] = None,
     platform_name: Optional[str] = None,
     arch: Optional[str] = None,
-    distro: Optional[str] = None,
+    distro_short: Optional[str] = None,
 ) -> None:
     """Create dependency package on server.
 
@@ -2075,7 +2075,7 @@ def create_dependency_package(
         arch (Optional[str]): CPU architecture for which is dependency
             package targeted ('x86_64' or 'arm64'). Use 'None' for
             generic package.
-        distro (Optional[str]): Linux distribution for which is
+        distro_short (Optional[str]): Linux distribution for which is
             dependency package targeted e.g. 'rocky9' or 'ubuntu22'.
             Only for linux packages, use 'None' for generic package.
 
@@ -2093,7 +2093,7 @@ def create_dependency_package(
         sources=sources,
         platform_name=platform_name,
         arch=arch,
-        distro=distro,
+        distro_short=distro_short,
     )
 
 

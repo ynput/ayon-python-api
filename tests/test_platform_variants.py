@@ -274,12 +274,12 @@ def test_get_installers_query(monkeypatch):
     con, calls = _create_con(monkeypatch)
     con.get_installers()
     con.get_installers(
-        "1.0.0", "linux", arch="x86_64", distro="rocky9"
+        "1.0.0", "linux", arch="x86_64", distro_short="rocky9"
     )
     assert calls[0][1] == "desktop/installers"
     assert calls[1][1] == (
         "desktop/installers?version=1.0.0&platform=linux"
-        "&arch=x86_64&distro=rocky9"
+        "&arch=x86_64&distroShort=rocky9"
     )
 
 
@@ -289,14 +289,14 @@ def test_create_installer_body(monkeypatch):
     body = calls[-1][2]
     # Old servers do not know the keys
     assert "arch" not in body
-    assert "distro" not in body
+    assert "distroShort" not in body
 
     con.create_installer(
-        **_installer_kwargs(), arch="x86_64", distro="rocky9"
+        **_installer_kwargs(), arch="x86_64", distro_short="rocky9"
     )
     body = calls[-1][2]
     assert body["arch"] == "x86_64"
-    assert body["distro"] == "rocky9"
+    assert body["distroShort"] == "rocky9"
 
 
 def test_create_dependency_package_body(monkeypatch):
@@ -304,11 +304,11 @@ def test_create_dependency_package_body(monkeypatch):
     con.create_dependency_package(**_package_kwargs())
     body = calls[-1][2]
     assert "arch" not in body
-    assert "distro" not in body
+    assert "distroShort" not in body
 
     con.create_dependency_package(
-        **_package_kwargs(), arch="arm64", distro="ubuntu22"
+        **_package_kwargs(), arch="arm64", distro_short="ubuntu22"
     )
     body = calls[-1][2]
     assert body["arch"] == "arm64"
-    assert body["distro"] == "ubuntu22"
+    assert body["distroShort"] == "ubuntu22"
