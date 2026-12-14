@@ -2013,20 +2013,15 @@ class ServerAPI(
                         progress.add_transferred_chunk(len(chunk))
 
                     # 'urllib3' 1.x does not fail when response ends before
-                    #   'Content-Length', compare received bytes. Size of
-                    #   whole content may be unknown (compressed, or
-                    #   resumed download of chunked response).
-                    received = getattr(
-                        getattr(response, "raw", None), "tell", None
-                    )
-                    if (
-                        content_length
-                        and received is not None
-                        and received() < int(content_length)
-                    ):
+                    #   'Content-Length'. Size of whole content may be
+                    #   unknown (compressed, or resumed download of chunked
+                    #   response).
+                    raw = getattr(response, "raw", None)
+                    missing = getattr(raw, "length_remaining", None)
+                    if missing:
                         raise requests.exceptions.ConnectionError(
-                            f"Received {received()} out of"
-                            f" {content_length} bytes from '{url}'."
+                            f"Response from '{url}' ended {missing} bytes"
+                            " before its 'Content-Length'."
                         )
 
                 content_size = progress.get_content_size()

@@ -140,6 +140,20 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(b"0\r\n\r\n")
             return
 
+        if path == "/chunked-with-length":
+            # Invalid response with both 'Transfer-Encoding' and
+            #   'Content-Length', the size must be ignored
+            self.send_response(200)
+            self.send_header("Transfer-Encoding", "chunked")
+            self.send_header("Content-Length", str(len(CONTENT)))
+            self.end_headers()
+            for idx in range(0, len(CONTENT), 1000):
+                chunk = CONTENT[idx:idx + 1000]
+                self.wfile.write(f"{len(chunk):X}\r\n".encode())
+                self.wfile.write(chunk + b"\r\n")
+            self.wfile.write(b"0\r\n\r\n")
+            return
+
         if path == "/api/users/me":
             self._send(
                 200,
@@ -252,5 +266,14 @@ def test_download_without_content_length(server, api, tmp_path):
     )
     assert content == CONTENT
     assert progress.get_content_size() is None
+    assert progress.get_transferred_size() == len(CONTENT)
+    assert len(downloads) == 1
+
+
+def test_download_chunked_with_content_length(server, api, tmp_path):
+    content, progress, downloads = _download(
+        server, api, tmp_path, "/chunked-with-length"
+    )
+    assert content == CONTENT
     assert progress.get_transferred_size() == len(CONTENT)
     assert len(downloads) == 1
