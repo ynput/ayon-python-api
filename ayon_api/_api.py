@@ -7370,7 +7370,9 @@ def get_versions(
             set to False.
         latest (Optional[bool]): Return only latest version of standard
             versions. This can be combined only with 'standard' attribute
-            set to True.
+            set to True. When 'active' is set, the latest version
+            with that active state is returned, e.g. the latest active
+            version when the newest version is inactive.
         statuses (Optional[Iterable[str]]): Representation statuses used
             for filtering.
         tags (Optional[Iterable[str]]): Representation tags used
