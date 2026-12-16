@@ -49,8 +49,10 @@ if typing.TYPE_CHECKING:
 
 REMOVED_VALUE = object()
 NOT_SET = object()
-SLUGIFY_WHITELIST = string.ascii_letters + string.digits
-SLUGIFY_SEP_WHITELIST = " ,./\\;:!|*^#@~+-_="
+SLUGIFY_WHITELIST = string.ascii_letters + string.digits + ".-"
+SLUGIFY_SEP_WHITELIST = " ,/\\;:!|*^#@~+_="
+PROJECT_NAME_SLUGIFY_WHITELIST = string.ascii_letters + string.digits
+PROJECT_NAME_SLUGIFY_SEP_WHITELIST = SLUGIFY_SEP_WHITELIST + ".-"
 
 PatternType = type(re.compile(""))
 
@@ -491,6 +493,10 @@ def slugify_string(
     special characters and use join resulting elements using
     specified separator.
 
+    By default the result is a valid AYON entity name (folder, task,
+    product...). Dots and dashes are kept inside a name, but not at its
+    start or end. Use 'slugify_project_name' for project names.
+
     Args:
         input_string (str): Input string to slugify
         separator (str): A string used to separate returned elements
@@ -513,7 +519,9 @@ def slugify_string(
 
     parts = [
         # Remove all characters that are not in whitelist
-        re.sub("[^{}]".format(re.escape(slug_whitelist)), "", part)
+        re.sub(
+            "[^{}]".format(re.escape(slug_whitelist)), "", part
+        ).strip(".-")
         # Split text into part by split characters
         for part in re.split("[{}]".format(re.escape(split_chars)), tmp_string)
     ]
@@ -526,6 +534,25 @@ def slugify_string(
     if make_set:
         return set(filtered_parts)
     return separator.join(filtered_parts)
+
+
+def slugify_project_name(input_string: str) -> str:
+    """Slugify a text string to a valid AYON project name.
+
+    Project names allow only ASCII letters, digits and underscores.
+
+    Args:
+        input_string (str): Input string to slugify.
+
+    Returns:
+        str: Slugified project name.
+
+    """
+    return slugify_string(
+        input_string,
+        slug_whitelist=PROJECT_NAME_SLUGIFY_WHITELIST,
+        split_chars=PROJECT_NAME_SLUGIFY_SEP_WHITELIST,
+    )
 
 
 def failed_json_default(value: Any) -> str:

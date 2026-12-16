@@ -22,7 +22,12 @@ from typing import Optional, Iterable, Any, Callable, Generator
 
 from .server_api import ServerAPI
 from ._api import get_server_api_connection
-from .utils import create_entity_id, convert_entity_id, slugify_string
+from .utils import (
+    SLUGIFY_SEP_WHITELIST,
+    create_entity_id,
+    convert_entity_id,
+    slugify_string,
+)
 
 if typing.TYPE_CHECKING:
     from typing import Literal, Union, TypedDict, NotRequired
@@ -2397,7 +2402,9 @@ class ProjectStatus:
             str: Slugified name.
 
         """
-        return slugify_string(name.lower())
+        return slugify_string(
+            name.lower(), split_chars=SLUGIFY_SEP_WHITELIST + ".-"
+        )
 
     def get_project_statuses(self) -> Optional[_ProjectStatuses]:
         """Internal logic method.
