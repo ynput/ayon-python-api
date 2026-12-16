@@ -34,6 +34,10 @@ def test_slugify_string(label, expected):
     assert ENTITY_NAME_REGEX.match(name)
 
 
+def test_slugify_string_without_strip():
+    assert slugify_string("-sq-01. b", strip_chars="") == "-sq-01._b"
+
+
 @pytest.mark.parametrize(
     "label, expected",
     [

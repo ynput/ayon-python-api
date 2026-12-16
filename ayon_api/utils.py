@@ -53,6 +53,7 @@ SLUGIFY_WHITELIST = string.ascii_letters + string.digits + ".-"
 SLUGIFY_SEP_WHITELIST = " ,/\\;:!|*^#@~+_="
 PROJECT_NAME_SLUGIFY_WHITELIST = string.ascii_letters + string.digits
 PROJECT_NAME_SLUGIFY_SEP_WHITELIST = SLUGIFY_SEP_WHITELIST + ".-"
+SLUGIFY_STRIP_CHARS = ".-"
 
 PatternType = type(re.compile(""))
 
@@ -486,6 +487,7 @@ def slugify_string(
     min_length: int = 1,
     lower: bool = False,
     make_set: bool = False,
+    strip_chars: str = SLUGIFY_STRIP_CHARS,
 ) -> str | set[str]:
     """Slugify a text string.
 
@@ -508,6 +510,8 @@ def slugify_string(
         lower (bool): Convert to lower-case (default: False)
         make_set (bool): Return "set" object instead of string.
         min_length (int): Minimal length of an element (word).
+        strip_chars (str): Characters removed from start and end of each
+            element (default: dot and dash).
 
     Returns:
         str | set[str]: Based on 'make_set' value returns slugified string.
@@ -521,7 +525,7 @@ def slugify_string(
         # Remove all characters that are not in whitelist
         re.sub(
             "[^{}]".format(re.escape(slug_whitelist)), "", part
-        ).strip(".-")
+        ).strip(strip_chars)
         # Split text into part by split characters
         for part in re.split("[{}]".format(re.escape(split_chars)), tmp_string)
     ]
