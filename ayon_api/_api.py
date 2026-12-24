@@ -4730,7 +4730,14 @@ def enroll_event_job(
 
     Returns:
         Optional[EnrollEventData]: None if there is no event matching
-            filters. Created event with 'target_topic'.
+            filters or server is busy (503). Created event with
+            'target_topic'.
+
+    Raises:
+        UnauthorizedError: Request is not authorized (401).
+        HTTPRequestError: Server returned any other error status
+            code (e.g. invalid filter, missing permissions).
+        ServerError: Server could not be reached.
 
     """
     con = get_server_api_connection()

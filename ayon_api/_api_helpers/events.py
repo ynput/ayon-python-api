@@ -448,7 +448,14 @@ class EventsAPI(BaseServerAPI):
 
         Returns:
             Optional[EnrollEventData]: None if there is no event matching
-                filters. Created event with 'target_topic'.
+                filters or server is busy (503). Created event with
+                'target_topic'.
+
+        Raises:
+            UnauthorizedError: Request is not authorized (401).
+            HTTPRequestError: Server returned any other error status
+                code (e.g. invalid filter, missing permissions).
+            ServerError: Server could not be reached.
 
         """
         kwargs: dict[str, Any] = {
@@ -487,8 +494,5 @@ class EventsAPI(BaseServerAPI):
             self.log.info("Server is busy. Can't enroll event now.")
             return None
 
-        if response.status_code >= 400:
-            self.log.error(response.text)
-            return None
-
+        response.raise_for_status()
         return response.data
