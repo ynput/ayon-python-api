@@ -118,7 +118,8 @@ class FakeServer:
         }
 
     Any list value is served as a connection (edges/pageInfo), any dict
-    value as a plain object.
+    value as a plain object. Items with 'hidden' set to 'True' are skipped
+    in their page, like items the user can't access.
 
     """
     def __init__(
@@ -219,6 +220,8 @@ class FakeServer:
         edges = []
         for idx in page_idxs:
             item = items[idx]
+            if item.get("hidden"):
+                continue
             edge = {}
             edges.append(edge)
             for child in edges_field.children:

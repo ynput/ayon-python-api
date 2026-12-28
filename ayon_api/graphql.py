@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import collections
 import copy
 import numbers
 from abc import ABC, abstractmethod
@@ -830,6 +831,8 @@ class GraphQlQueryEdgeField(BaseGraphQlQueryField):
         super().__init__(*args, **kwargs)
         self._cursor = None
         self._edge_children = []
+        # Cursors to query items that have more pages of nested edge fields
+        self._unfinished_cursors = collections.deque()
 
     @property
     def child_indent(self) -> int:
@@ -865,6 +868,8 @@ class GraphQlQueryEdgeField(BaseGraphQlQueryField):
         # Reset cursor only for edges
         self._cursor = None
         self._need_query = True
+        self._fetched_counter = 0
+        self._unfinished_cursors.clear()
 
         super().reset_cursor()
 
@@ -885,20 +890,22 @@ class GraphQlQueryEdgeField(BaseGraphQlQueryField):
             self._need_query = False
             return
 
-        if self._name in output:
-            node_values = output[self._name]
-        else:
-            node_values = []
-            output[self._name] = node_values
+        # Unfinished item is queried alone
+        single_item = bool(self._unfinished_cursors)
+        first_page = self._cursor is None and not single_item
+
+        # Replace values when the field is queried from the beginning again
+        if first_page or self._name not in output:
+            output[self._name] = []
+        node_values = output[self._name]
 
         nodes_by_cursor = {}
         handle_cursors = self.child_has_edges
         if handle_cursors:
             cursor_key = self._get_cursor_key()
-            if cursor_key in progress_data:
-                nodes_by_cursor = progress_data[cursor_key]
-            else:
-                progress_data[cursor_key] = nodes_by_cursor
+            if first_page or cursor_key not in progress_data:
+                progress_data[cursor_key] = {}
+            nodes_by_cursor = progress_data[cursor_key]
 
         page_info = value["pageInfo"]
         # Continue from the last received edge for both orders. Server
@@ -906,19 +913,18 @@ class GraphQlQueryEdgeField(BaseGraphQlQueryField):
         #   'startCursor' would move the cursor back only by one item.
         new_cursor = page_info["endCursor"]
         if self._order == SortOrder.ascending:
-            self._need_query = page_info["hasNextPage"]
+            has_next_page = page_info["hasNextPage"]
         else:
-            self._need_query = page_info["hasPreviousPage"]
+            has_next_page = page_info["hasPreviousPage"]
 
         edges = value["edges"]
-        # Fake result parse
-        if not edges:
-            self._fake_children_parse()
+        if not single_item:
+            self._need_query = has_next_page
+            self._fetched_counter += len(edges)
+            if self._limit and self._fetched_counter >= self._limit:
+                self._need_query = False
 
-        self._fetched_counter += len(edges)
-        if self._limit and self._fetched_counter >= self._limit:
-            self._need_query = False
-
+        item_cursor = self._cursor
         for edge in edges:
             if not handle_cursors:
                 edge_value = {}
@@ -937,29 +943,54 @@ class GraphQlQueryEdgeField(BaseGraphQlQueryField):
             for child in self._children:
                 child.parse_result(edge["node"], edge_value, progress_data)
 
-        change_cursor = True
-        for child in self._children_iter():
-            if child.need_query:
-                change_cursor = False
+            if handle_cursors and not single_item:
+                if self._children_need_query():
+                    self._unfinished_cursors.append(item_cursor)
+                item_cursor = edge_cursor
+                self._reset_children_cursor()
 
-        if change_cursor and self._need_query:
-            if new_cursor is None:
-                # Without cursor the pagination would start from beginning
-                raise GraphQlQueryError(
-                    f"Field '{self.path}' reported another page without"
-                    " a cursor. Stopped pagination after"
-                    f" {self._fetched_counter} items."
-                )
+        if single_item:
+            if edges and self._children_need_query():
+                return
 
-            if new_cursor == self._cursor:
-                raise GraphQlQueryError(
-                    "Cursor didn't change during pagination."
-                    " This can cause infinite loop."
-                )
+            cursor = self._unfinished_cursors.popleft()
+            if not edges and has_next_page:
+                # Server skipped an item that is not accessible for user
+                self._validate_next_cursor(new_cursor, cursor)
+                self._unfinished_cursors.appendleft(new_cursor)
 
-            for child in self._children_iter():
-                child.reset_cursor()
+        elif self._need_query:
+            self._validate_next_cursor(new_cursor, self._cursor)
             self._cursor = new_cursor
+
+        if self._unfinished_cursors or self._need_query:
+            self._reset_children_cursor()
+        else:
+            self._fake_children_parse()
+
+    def _children_need_query(self) -> bool:
+        return any(child.need_query for child in self._children_iter())
+
+    def _reset_children_cursor(self) -> None:
+        for child in self._children_iter():
+            child.reset_cursor()
+
+    def _validate_next_cursor(
+        self, new_cursor: str | None, cursor: str | None
+    ) -> None:
+        if new_cursor is None:
+            # Without cursor the pagination would start from beginning
+            raise GraphQlQueryError(
+                f"Field '{self.path}' reported another page without"
+                " a cursor. Stopped pagination after"
+                f" {self._fetched_counter} items."
+            )
+
+        if new_cursor == cursor:
+            raise GraphQlQueryError(
+                "Cursor didn't change during pagination."
+                " This can cause infinite loop."
+            )
 
     def _get_cursor_key(self) -> str:
         return f"{self.path}/__cursor__"
@@ -968,25 +999,28 @@ class GraphQlQueryEdgeField(BaseGraphQlQueryField):
         filters = super().get_filters()
         limit_key = "first" if self._order == SortOrder.ascending else "last"
 
-        limit_amount = 300
+        # Items with nested edge fields are returned with up to 300 nested
+        #   items each, keep the response at a reasonable size
+        limit_amount = 100 if self.child_has_edges else 300
         if self._limit:
             total = self._fetched_counter + limit_amount
             if total > self._limit:
                 limit_amount = self._limit - self._fetched_counter
 
-        if self.child_has_edges:
+        cursor = self._cursor
+        if self._unfinished_cursors:
             # Nested edge fields share a single cursor argument in the query.
-            # Query one parent item at a time so child pagination can't be
-            # overwritten by another parent from the same outer page.
+            # Query only one item so the cursor can't be used for other items.
+            cursor = self._unfinished_cursors[0]
             limit_amount = 1
 
         filters[limit_key] = limit_amount
 
-        if self._cursor:
+        if cursor:
             cursor_key = (
                 "after" if self._order == SortOrder.ascending else "before"
             )
-            filters[cursor_key] = self._cursor
+            filters[cursor_key] = cursor
         return filters
 
     def calculate_query(self) -> str:
